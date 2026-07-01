@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fiduciary Cost Impact Calculator</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; max-width: 950px; margin: 30px auto; padding: 20px; background-color: #f8f9fa; color: #212529; line-height: 1.5; }
+        .card { background: white; padding: 25px; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); margin-bottom: 25px; }
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        .form-group { display: flex; flex-direction: column; margin-bottom: 15px; }
+        .full-width { grid-column: span 2; }
+        label { font-weight: 600; margin-bottom: 6px; font-size: 14px; color: #495057; }
+        input { padding: 12px; border: 1px solid #ced4da; border-radius: 4px; font-size: 15px; }
+        input:focus { outline: none; border-color: #0d6efd; box-shadow: 0 0 0 3px rgba(13,110,253,0.15); }
+        input.input-error { border-color: #dc3545; box-shadow: 0 0 0 3px rgba(220,53,69,0.12); }
+        .field-error { color: #dc3545; font-size: 12px; margin-top: 4px; font-weight: 600; }
+        .search-container { position: relative; }
+        .dropdown-results { position: absolute; top: 100%; left: 0; right: 0; background: white; border: 1px solid #ced4da; border-radius: 4px; max-height: 250px; overflow-y: auto; z-index: 1000; box-shadow: 0 4px 6px rgba(0,0,0,0.1); display: none; }
+        .dropdown-item { padding: 10px 15px; cursor: pointer; border-bottom: 1px solid #f1f3f5; font-size: 14px; }
+        .dropdown-item:hover { background-color: #f8f9fa; color: #0d6efd; }
+        button { background-color: #0d6efd; color: white; border: none; padding: 14px; border-radius: 4px; font-size: 16px; cursor: pointer; font-weight: 600; transition: background 0.2s; }
+        button:hover:not(:disabled) { background-color: #0b5ed7; }
+        button:disabled { background-color: #6c757d; cursor: not-allowed; }
+        .status-msg { margin-top: 5px; font-size: 14px; font-weight: 500; }
+        .status-error { color: #842029; background-color: #f8d7da; border: 1px solid #f5c6cb; padding: 12px; border-radius: 4px; margin-top: 10px; font-weight: 600; }
+        .status-warning { color: #664d03; background-color: #fff3cd; border: 1px solid #ffecb5; padding: 12px; border-radius: 4px; margin-top: 10px; font-weight: 600; }
+        .status-success { color: #0f5132; font-weight: 600; }
+        .badge { display: inline-block; padding: 6px 12px; background: #d1e7dd; color: #0f5132; border-radius: 4px; font-size: 14px; font-weight: bold; margin-bottom: 15px; }
+        .badge-low-confidence { background: #fff3cd; color: #664d03; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; font-size: 14px; }
+        th, td { padding: 12px 15px; text-align: right; border-bottom: 1px solid #dee2e6; }
+        th { background-color: #f8f9fa; font-weight: 600; color: #495057; }
+        th:first-child, td:first-child { text-align: left; }
+        .text-danger { color: #dc3545; font-weight: 600; }
+        .summary-box { background: #f8f9fa; border-left: 4px solid #dc3545; padding: 15px; border-radius: 4px; font-size: 18px; font-weight: 700; margin: 20px 0; }
+        .verification-box { background: #e9ecef; border-left: 4px solid #0d6efd; padding: 15px; border-radius: 4px; font-size: 14px; margin-bottom: 20px; }
+        .indicative-banner { background: #fff8e1; border: 1px solid #ffe08a; border-left: 4px solid #f0a500; padding: 14px 16px; border-radius: 4px; font-size: 13px; color: #5c4a00; margin-bottom: 20px; line-height: 1.6; }
+        .indicative-banner strong { color: #3d3100; }
+        .disclaimer { font-size: 12px; color: #6c757d; margin-top: 20px; line-height: 1.6; background: #f1f3f5; padding: 12px; border-radius: 4px; }
+        .match-confidence { font-size: 12px; margin-top: 6px; padding: 4px 8px; border-radius: 3px; display: inline-block; }
+        .confidence-exact { background: #d1e7dd; color: #0f5132; }
+        .confidence-fuzzy { background: #fff3cd; color: #664d03; }
+    </style>
+</head>
+<body>
+
+    <h2>Real-World Regular vs. Direct Cost Impact Calculator</h2>
+    <p style="color: #6c757d; margin-top: -10px; margin-bottom: 25px;">Pulls historical NAV data to compare actual trailing performance differences between Regular and Direct plans.</p>
+
+    <div class="indicative-banner">
+        <strong>These figures are indicative, not a guarantee.</strong> The projection extends a fund's trailing historical CAGR forward at a flat, constant rate for the full investment horizon. Real markets don't compound smoothly — actual returns for both plans will vary year to year, and the real difference between Regular and Direct outcomes could end up smaller or larger than shown here. Use this as a directional illustration of how expense-ratio drag compounds over time, not as a forecast.
+    </div>
+
+    <div class="card">
+        <div class="grid">
+            <div class="form-group full-width search-container">
+                <label for="fundSearch">Search & Select Regular Scheme Name:</label>
+                <input type="text" id="fundSearch" placeholder="Type to search your Regular Fund... (e.g., Nippon India Large Cap)" oninput="handleSearchInput()" autocomplete="off">
+                <div id="dropdownResults" class="dropdown-results"></div>
+                <div id="statusMessage" class="status-msg"></div>
+            </div>
+
+            <div class="form-group">
+                <label for="sipAmount">Monthly SIP Amount (₹):</label>
+                <input type="number" id="sipAmount" value="20000" min="100" step="100">
+                <div id="sipAmountError" class="field-error" style="display:none;"></div>
+            </div>
+
+            <div class="form-group">
+                <label for="stepUp">Annual Step-up / Top-up (%):</label>
+                <input type="number" id="stepUp" value="10" min="0" max="100" step="1">
+                <div id="stepUpError" class="field-error" style="display:none;"></div>
+            </div>
+
+            <div class="form-group full-width">
+                <label for="years">Investment Horizon (Years):</label>
+                <input type="number" id="years" value="25" min="1" max="50" step="1">
+                <div id="yearsError" class="field-error" style="display:none;"></div>
+            </div>
+
+            <button id="calcBtn" class="full-width" onclick="initiateCalculation()" disabled>Select a Fund to Calculate</button>
+        </div>
+    </div>
+
+    <div id="resultsCard" class="card" style="display: none;">
+        <h3>Projections & Lost Compounding Breakdown</h3>
+
+        <!-- Verification Panel -->
+        <div class="verification-box">
+            <strong style="color: #212529;">Pairing Verification:</strong><br>
+            <span style="color: #495057;">Regular Scheme:</span> <span id="regFundNameOut" style="font-weight: 600;"></span><br>
+            <span style="color: #495057;">Direct Scheme:</span> <span id="dirFundNameOut" style="font-weight: 600;"></span>
+            <div id="matchConfidenceLabel"></div>
+        </div>
+
+        <div id="timeframeBadge" class="badge"></div>
+
+        <div class="grid" style="grid-template-columns: 1fr 1fr; margin-bottom: 10px;">
+            <div><strong>Direct Scheme CAGR (Trailing):</strong> <span id="directCagrLabel">0%</span></div>
+            <div><strong>Regular Scheme CAGR (Trailing):</strong> <span id="regularCagrLabel">0%</span></div>
+        </div>
+        <div id="asOfDateNote" class="status-warning" style="display:none;"></div>
+
+        <div class="summary-box">
+            Total Indicative Wealth Gap over <span id="outYears">0</span> Years: <span id="outTotalDiff" class="text-danger">₹0</span>
+        </div>
+
+        <div style="overflow-x: auto;">
+            <table id="resultsTable">
+                <thead>
+                    <tr>
+                        <th>Year</th>
+                        <th>Annual Outlay</th>
+                        <th>Direct Plan Wealth Projection</th>
+                        <th>Regular Plan Wealth Projection</th>
+                        <th>Annual Opportunity Cost</th>
+                        <th>Cumulative Wealth Difference</th>
+                    </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+        </div>
+
+        <div id="dynamicDisclaimer" class="disclaimer"></div>
+    </div>
+
+    <script>
+        let searchTimeout = null;
+        let searchAbortController = null;
+        let selectedScheme = null;
+
+        // ---------- Fund-name normalization & matching ----------
+
+        // Strip structural/plan-related tokens so two names describing the
+        // same underlying scheme reduce to the same "core" identity.
+        function extractCoreDNA(str) {
+            return str.toLowerCase()
+                .replace(/-/g, ' ')
+                .replace(/\b(regular|direct|plan|option|growth|idcw|dividend|payout|reinvestment|fund|scheme)\b/gi, '')
+                .replace(/[^a-z0-9\s]/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim();
+        }
+
+        function tokenize(dna) {
+            return dna.split(' ').filter(Boolean);
+        }
+
+        // Jaccard similarity over token sets, plus a subset-containment bonus
+        // so that word-order differences or one extra/missing minor token
+        // (e.g. "multicap" vs "multi cap") don't break a legitimate match.
+        function similarityScore(dnaA, dnaB) {
+            if (dnaA === dnaB) return 1;
+            const tokensA = new Set(tokenize(dnaA));
+            const tokensB = new Set(tokenize(dnaB));
+            if (tokensA.size === 0 || tokensB.size === 0) return 0;
+
+            let intersection = 0;
+            tokensA.forEach(t => { if (tokensB.has(t)) intersection++; });
+            const union = new Set([...tokensA, ...tokensB]).size;
+            const jaccard = intersection / union;
+
+            const smaller = Math.min(tokensA.size, tokensB.size);
+            const containment = intersection / smaller; // 1.0 if the smaller set is fully contained in the larger
+
+            // Weighted blend: containment matters more than raw Jaccard,
+            // since AMC naming often adds/drops one qualifier word.
+            return (0.4 * jaccard) + (0.6 * containment);
+        }
+
+        // Minimum confidence required to auto-accept a fuzzy (non-exact) match.
+        const FUZZY_MATCH_THRESHOLD = 0.82;
+
+        function handleSearchInput() {
+            clearTimeout(searchTimeout);
+            if (searchAbortController) searchAbortController.abort();
+
+            // Instantly wipe previous selection when typing/backspacing
+            selectedScheme = null;
+            document.getElementById('calcBtn').disabled = true;
+            document.getElementById('calcBtn').innerText = "Select a Fund to Calculate";
+            document.getElementById('statusMessage').innerHTML = '';
+            document.getElementById('resultsCard').style.display = 'none';
+
+            const query = document.getElementById('fundSearch').value.trim().toLowerCase();
+            const dropdown = document.getElementById('dropdownResults');
+
+            if (query.length < 3) {
+                dropdown.style.display = 'none';
+                return;
+            }
+
+            searchTimeout = setTimeout(async () => {
+                searchAbortController = new AbortController();
+                try {
+                    const res = await fetch(`https://api.mfapi.in/mf/search?q=${encodeURIComponent(query)}`, { signal: searchAbortController.signal });
+                    if (!res.ok) throw new Error(`Search request failed (${res.status})`);
+                    const data = await res.json();
+
+                    if (Array.isArray(data) && data.length > 0) {
+                        dropdown.innerHTML = '';
+
+                        const filtered = data.filter(item => {
+                            const name = (item.schemeName || '').toLowerCase();
+                            const isGrowth = name.includes('growth');
+                            const isDirect = name.includes('direct');
+                            const isIdcw = name.includes('idcw') || name.includes('dividend') || name.includes('payout') || name.includes('reinvestment');
+                            return isGrowth && !isDirect && !isIdcw;
+                        });
+
+                        if (filtered.length === 0) {
+                            dropdown.style.display = 'none';
+                            document.getElementById('statusMessage').innerHTML = `<div class="status-error">No Regular Growth options found matching your search term.</div>`;
+                            return;
+                        }
+
+                        filtered.forEach(item => {
+                            const el = document.createElement('div');
+                            el.className = 'dropdown-item';
+                            el.innerText = item.schemeName;
+                            el.onclick = () => selectFund(item.schemeCode, item.schemeName);
+                            dropdown.appendChild(el);
+                        });
+                        dropdown.style.display = 'block';
+                    } else {
+                        dropdown.style.display = 'none';
+                    }
+                } catch (err) {
+                    if (err.name === 'AbortError') return; // superseded by a newer keystroke, ignore
+                    console.error("Error fetching search listings:", err);
+                    document.getElementById('statusMessage').innerHTML = `<div class="status-error">Could not reach the fund search service. Please check your connection and try again.</div>`;
+                }
+            }, 300);
+        }
+
+        function selectFund(code, name) {
+            document.getElementById('fundSearch').value = name;
+            document.getElementById('dropdownResults').style.display = 'none';
+
+            selectedScheme = { code: code, name: name };
+            document.getElementById('calcBtn').disabled = false;
+            document.getElementById('calcBtn').innerText = "Fetch Real Performance & Calculate";
+            document.getElementById('statusMessage').innerHTML = `<span class="status-success">✓ Selected: ${name}</span>`;
+            document.getElementById('resultsCard').style.display = 'none';
+        }
+
+        // ---------- Input validation ----------
+
+        function validateInputs() {
+            let valid = true;
+
+            const sipInput = document.getElementById('sipAmount');
+            const sipErr = document.getElementById('sipAmountError');
+            const sip = parseFloat(sipInput.value);
+            if (isNaN(sip) || sip <= 0) {
+                sipInput.classList.add('input-error');
+                sipErr.style.display = 'block';
+                sipErr.innerText = 'Enter a monthly SIP amount greater than ₹0.';
+                valid = false;
+            } else {
+                sipInput.classList.remove('input-error');
+                sipErr.style.display = 'none';
+            }
+
+            const stepInput = document.getElementById('stepUp');
+            const stepErr = document.getElementById('stepUpError');
+            const step = parseFloat(stepInput.value);
+            if (isNaN(step) || step < 0) {
+                stepInput.classList.add('input-error');
+                stepErr.style.display = 'block';
+                stepErr.innerText = 'Step-up cannot be negative.';
+                valid = false;
+            } else {
+                stepInput.classList.remove('input-error');
+                stepErr.style.display = 'none';
+            }
+
+            const yearsInput = document.getElementById('years');
+            const yearsErr = document.getElementById('yearsError');
+            const years = parseInt(yearsInput.value, 10);
+            if (isNaN(years) || years <= 0 || years > 50) {
+                yearsInput.classList.add('input-error');
+                yearsErr.style.display = 'block';
+                yearsErr.innerText = 'Enter a horizon between 1 and 50 years.';
+                valid = false;
+            } else {
+                yearsInput.classList.remove('input-error');
+                yearsErr.style.display = 'none';
+            }
+
+            return valid;
+        }
+
+        // ---------- Calculation flow ----------
+
+        async function initiateCalculation() {
+            if (!selectedScheme) return;
+            if (!validateInputs()) return;
+
+            const btn = document.getElementById('calcBtn');
+            const status = document.getElementById('statusMessage');
+            const resultsCard = document.getElementById('resultsCard');
+
+            btn.disabled = true;
+            btn.innerText = "Fetching NAV history...";
+            status.innerHTML = `<span>Searching for a matching Direct Growth counterpart...</span>`;
+            resultsCard.style.display = 'none';
+
+            try {
+                const coreDNA = extractCoreDNA(selectedScheme.name);
+
+                const searchRes = await fetch(`https://api.mfapi.in/mf/search?q=${encodeURIComponent(coreDNA)}`);
+                if (!searchRes.ok) throw new Error(`Fund search failed (${searchRes.status})`);
+                const matches = await searchRes.json();
+
+                if (!Array.isArray(matches)) {
+                    throw new Error('Unexpected response from fund search service.');
+                }
+
+                const regularCode = selectedScheme.code;
+
+                // Score every plausible Direct Growth candidate instead of
+                // taking the first regex hit. This finds legitimate matches
+                // even when naming/word-order differs, without ever guessing
+                // blindly between unrelated schemes.
+                let bestCandidate = null;
+                let bestScore = 0;
+
+                for (const m of matches) {
+                    const mNameLower = (m.schemeName || '').toLowerCase();
+                    const isDirect = mNameLower.includes('direct');
+                    const isGrowth = mNameLower.includes('growth');
+                    const isIdcw = mNameLower.includes('idcw') || mNameLower.includes('dividend') || mNameLower.includes('payout') || mNameLower.includes('reinvestment');
+                    if (!isDirect || !isGrowth || isIdcw) continue;
+
+                    const candidateDNA = extractCoreDNA(m.schemeName);
+                    const score = similarityScore(coreDNA, candidateDNA);
+                    if (score > bestScore) {
+                        bestScore = score;
+                        bestCandidate = m;
+                    }
+                }
+
+                // Hard stop: only accept a match if it clears the confidence
+                // threshold. Never fall back to "first direct+growth result" —
+                // an unverified pairing is worse than no answer.
+                if (!bestCandidate || bestScore < FUZZY_MATCH_THRESHOLD) {
+                    status.innerHTML = `<div class="status-error">Could not confidently identify the matching Direct Plan for "${selectedScheme.name}" in the fund database. To avoid comparing two different schemes, calculation has been halted. Please verify the Direct plan name manually, or try searching using the AMC's exact scheme name.</div>`;
+                    return;
+                }
+
+                const directCode = bestCandidate.schemeCode;
+                const matchedDirectName = bestCandidate.schemeName;
+                const isExactMatch = bestScore >= 0.999;
+
+                document.getElementById('regFundNameOut').innerText = selectedScheme.name;
+                document.getElementById('dirFundNameOut').innerText = matchedDirectName;
+                const confEl = document.getElementById('matchConfidenceLabel');
+                if (isExactMatch) {
+                    confEl.innerHTML = `<span class="match-confidence confidence-exact">Exact name match</span>`;
+                } else {
+                    confEl.innerHTML = `<span class="match-confidence confidence-fuzzy">Best-match pairing (${Math.round(bestScore * 100)}% confidence) — please double-check this is the correct Direct twin</span>`;
+                }
+
+                status.innerHTML = `<span>Match found. Downloading NAV history for both variants...</span>`;
+
+                const [directHistory, regularHistory] = await Promise.all([
+                    fetchSingleNavHistory(directCode),
+                    fetchSingleNavHistory(regularCode)
+                ]);
+
+                executeSimulation(directHistory, regularHistory);
+
+            } catch (err) {
+                console.error(err);
+                status.innerHTML = `<div class="status-error">✕ Error retrieving fund data: ${err.message || 'please try again.'}</div>`;
+            } finally {
+                btn.disabled = false;
+                btn.innerText = "Fetch Real Performance & Calculate";
+            }
+        }
+
+        async function fetchSingleNavHistory(code) {
+            const res = await fetch(`https://api.mfapi.in/mf/${code}`);
+            if (!res.ok) throw new Error(`NAV history request failed (${res.status})`);
+            const payload = await res.json();
+            if (!payload || !Array.isArray(payload.data) || payload.data.length === 0) {
+                throw new Error('No NAV history returned for one of the schemes.');
+            }
+            // Defensively sort descending by date so downstream logic never
+            // has to assume the API's ordering.
+            const sorted = [...payload.data].sort((a, b) => parseDateString(b.date) - parseDateString(a.date));
+            return sorted;
+        }
+
+        function parseDateString(str) {
+            const parts = str.split('-');
+            return new Date(parts[2], parts[1] - 1, parts[0]);
+        }
+
+        function findNavNearDate(history, targetDate) {
+            for (let i = 0; i < history.length; i++) {
+                let currentItemDate = parseDateString(history[i].date);
+                if (currentItemDate <= targetDate) {
+                    return parseFloat(history[i].nav);
+                }
+            }
+            return parseFloat(history[history.length - 1].nav);
+        }
+
+        function calculateCagrForWindow(history, yearsBack) {
+            if (!history || history.length === 0) return null;
+
+            const latestDate = parseDateString(history[0].date);
+            const latestNav = parseFloat(history[0].nav);
+            if (isNaN(latestNav) || latestNav <= 0) return null;
+
+            const targetPastDate = new Date(latestDate.getTime());
+            targetPastDate.setFullYear(latestDate.getFullYear() - yearsBack);
+
+            const oldestAvailableDate = parseDateString(history[history.length - 1].date);
+            if (oldestAvailableDate > targetPastDate) return null;
+
+            const pastNav = findNavNearDate(history, targetPastDate);
+            if (!pastNav || pastNav <= 0 || isNaN(pastNav)) return null;
+
+            return { cagr: Math.pow((latestNav / pastNav), (1 / yearsBack)) - 1, asOfDate: history[0].date };
+        }
+
+        function executeSimulation(directHistory, regularHistory) {
+            let selectedWindow = 0;
+            let directResult = null;
+            let regularResult = null;
+
+            // Priority checking: 5 Years -> 3 Years -> 1 Year
+            const windows = [5, 3, 1];
+
+            for (let w of windows) {
+                let dR = calculateCagrForWindow(directHistory, w);
+                let rR = calculateCagrForWindow(regularHistory, w);
+
+                if (dR !== null && rR !== null) {
+                    selectedWindow = w;
+                    directResult = dR;
+                    regularResult = rR;
+                    break;
+                }
+            }
+
+            if (selectedWindow === 0 || directResult === null || regularResult === null) {
+                document.getElementById('statusMessage').innerHTML = `<div class="status-error">Insufficient NAV history: both the Regular and Direct variants need at least 1 full year of data to calculate a trailing CAGR.</div>`;
+                return;
+            }
+
+            const directCagr = directResult.cagr;
+            const regularCagr = regularResult.cagr;
+
+            const sipAmount = parseFloat(document.getElementById('sipAmount').value);
+            const stepUp = parseFloat(document.getElementById('stepUp').value) / 100;
+            const totalYears = parseInt(document.getElementById('years').value, 10);
+
+            const directMonthlyRate = Math.pow(1 + directCagr, 1 / 12) - 1;
+            const regularMonthlyRate = Math.pow(1 + regularCagr, 1 / 12) - 1;
+
+            let directCorpus = 0;
+            let regularCorpus = 0;
+            let currentSip = sipAmount;
+
+            const tbody = document.querySelector('#resultsTable tbody');
+            tbody.innerHTML = '';
+
+            let lastYearCumulativeDiff = 0;
+
+            for (let y = 1; y <= totalYears; y++) {
+                let annualOutlay = currentSip * 12;
+
+                for (let m = 1; m <= 12; m++) {
+                    directCorpus = (directCorpus + currentSip) * (1 + directMonthlyRate);
+                    regularCorpus = (regularCorpus + currentSip) * (1 + regularMonthlyRate);
+                }
+
+                let cumulativeWealthLost = directCorpus - regularCorpus;
+                let annualCostDelta = cumulativeWealthLost - lastYearCumulativeDiff;
+                lastYearCumulativeDiff = cumulativeWealthLost;
+
+                let row = `<tr>
+                    <td>Year ${y}</td>
+                    <td>₹${Math.round(annualOutlay).toLocaleString('en-IN')}</td>
+                    <td>₹${Math.round(directCorpus).toLocaleString('en-IN')}</td>
+                    <td>₹${Math.round(regularCorpus).toLocaleString('en-IN')}</td>
+                    <td>₹${Math.round(annualCostDelta).toLocaleString('en-IN')}</td>
+                    <td class="text-danger">₹${Math.round(cumulativeWealthLost).toLocaleString('en-IN')}</td>
+                </tr>`;
+
+                tbody.innerHTML += row;
+                currentSip = currentSip * (1 + stepUp);
+            }
+
+            document.getElementById('directCagrLabel').innerText = (directCagr * 100).toFixed(2) + '%';
+            document.getElementById('regularCagrLabel').innerText = (regularCagr * 100).toFixed(2) + '%';
+
+            const badge = document.getElementById('timeframeBadge');
+            if (selectedWindow < 5) {
+                badge.className = 'badge badge-low-confidence';
+                badge.innerText = `⚠ Only ${selectedWindow}-Year trailing data available — shorter windows are noisier and less reliable for a long-horizon projection`;
+            } else {
+                badge.className = 'badge';
+                badge.innerText = `Calculations based on actual ${selectedWindow}-Year trailing data`;
+            }
+
+            // Flag if the two schemes' "as of" NAV dates don't line up,
+            // since that means the two CAGRs aren't computed over an
+            // identical window.
+            const asOfNote = document.getElementById('asOfDateNote');
+            if (directResult.asOfDate !== regularResult.asOfDate) {
+                asOfNote.style.display = 'block';
+                asOfNote.innerText = `Note: latest available NAV dates differ slightly between the two plans (Direct: ${directResult.asOfDate}, Regular: ${regularResult.asOfDate}), so the two CAGR figures are not calculated over an identical window. The gap is normally immaterial but is disclosed here for transparency.`;
+            } else {
+                asOfNote.style.display = 'none';
+            }
+
+            document.getElementById('outYears').innerText = totalYears;
+            document.getElementById('outTotalDiff').innerText = '₹' + Math.round(directCorpus - regularCorpus).toLocaleString('en-IN');
+
+            document.getElementById('dynamicDisclaimer').innerText = `This is an indicative projection, not a forecast. It takes each plan's actual ${selectedWindow}-year trailing CAGR (sourced from AMFI NAV data via a third-party data provider) and assumes that rate holds flat, every year, for the full ${totalYears}-year horizon. Real fund returns fluctuate year to year rather than compounding smoothly, so actual future performance — and the actual gap between Regular and Direct outcomes — will differ from this projection, and could be smaller or larger. Past performance does not guarantee future results. This tool is for illustrating the mechanics of expense-ratio drag over time, not for investment advice.`;
+
+            document.getElementById('statusMessage').innerHTML = "";
+            document.getElementById('resultsCard').style.display = 'block';
+        }
+    </script>
+</body>
+</html>
